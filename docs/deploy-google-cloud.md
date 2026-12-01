@@ -9,9 +9,9 @@ A Discord bot keeps **one permanent WebSocket connection** to the Discord gatewa
   requests. The bot would disconnect, miss messages and miss scheduled posts.
 - Run **exactly one instance**. Two instances = two gateway connections = every `João 3:16` answered twice
   (message de-duplication is per process).
-- The bot also needs **PostgreSQL** and **Redis**.
+- The bot also needs **PostgreSQL** (Redis is optional: only with `JOB_QUEUE=redis`).
 
-Recommended: **one Compute Engine VM running `docker compose`** (bot + PostgreSQL + Redis).
+Recommended: **one Compute Engine VM running `docker compose`** (bot + PostgreSQL).
 It is the simplest setup and an `e2-micro` in `us-central1`, `us-east1` or `us-west1` is covered by
 the Google Cloud free tier (one instance per billing account, 30 GB standard disk).
 Discord's servers are in the US, so a US region is fine for latency.
@@ -60,7 +60,7 @@ cd Veritasbot
 cp .env.example .env
 nano .env        # set DISCORD_TOKEN and DISCORD_CLIENT_ID (DATABASE_URL/REDIS_URL are set by compose)
 
-# Build and start PostgreSQL, Redis and the bot (migrations run automatically on start)
+# Build and start PostgreSQL and the bot (migrations run automatically on start)
 docker compose --profile bot up -d --build
 
 # Import the Bible once (see docs/data-sources-and-rights.md)
@@ -87,7 +87,7 @@ cd ~/Veritasbot && git pull && docker compose --profile bot up -d --build
 
 Notes:
 
-- PostgreSQL and Redis listen only on `127.0.0.1`, and the VM firewall only opens SSH by default.
+- PostgreSQL listens only on `127.0.0.1`, and the VM firewall only opens SSH by default.
   Nothing needs to be exposed to the internet.
 - All three containers have `restart: unless-stopped` and Docker starts on boot, so the bot survives VM reboots.
 - Backups: `docker compose exec postgres pg_dump -U postgres veritasbot > backup.sql` (or schedule disk snapshots).
@@ -100,8 +100,8 @@ Possible, but with more moving parts and cost:
 - Use a **worker pool** (the "Pools de workers" entry in the Cloud Run menu; built for non-HTTP background
   work) with **1 instance**. Or use a service with **min instances = 1, max instances = 1** and CPU always
   allocated (instance-based billing). The bot listens on `$PORT` for `/health`, so a service starts correctly.
-- External **PostgreSQL** (Cloud SQL, or a hosted provider) and **Redis** (Memorystore needs VPC access;
-  a hosted Redis also works). Set `DATABASE_URL` and `REDIS_URL` as environment variables/secrets.
+- External **PostgreSQL** (Cloud SQL, or a hosted provider). Set `DATABASE_URL` as an environment variable/secret.
+  Redis is not needed.
 - Put `DISCORD_TOKEN` in **Secret Manager**.
 - Migrations run on container start. The Bible import must be run once from a machine that can reach the
   database (e.g. Cloud Shell with the Cloud SQL Auth Proxy) using `npm run bible:import`.

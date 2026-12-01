@@ -1,7 +1,7 @@
 # Architecture
 
 Modular monolith. One Node.js process hosts the Discord gateway client, the BullMQ worker and a `/health`
-endpoint. PostgreSQL is the source of truth; Redis only wakes the process at the right time.
+endpoint. PostgreSQL is the source of truth; in-process timers (or, with `JOB_QUEUE=redis`, a BullMQ queue) only wake the process at the right time, and every timer is rebuilt from the database on startup and every 10 minutes.
 
 ```
 src/
@@ -105,5 +105,5 @@ Own deterministic computus and season/week/cycle rules (General Roman Calendar, 
 
 - Env validated at boot (`src/config/env.ts`); secrets only via environment.
 - Logs: pino JSON; message content is never logged.
-- Graceful shutdown on SIGTERM/SIGINT: stop timers, close worker/queue, destroy client, disconnect DB/Redis.
-- Health: `/health` reports Discord gateway, DB, Redis, Bible loaded (503 if any false).
+- Graceful shutdown on SIGTERM/SIGINT: stop timers, close worker/queue, destroy client, disconnect DB (and Redis when used).
+- Health: `/health` reports Discord gateway, DB, Bible loaded (and Redis with `JOB_QUEUE=redis`) (503 if any false).

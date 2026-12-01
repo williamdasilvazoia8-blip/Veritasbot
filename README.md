@@ -35,7 +35,7 @@ Discord bot for Portuguese-speaking Roman Catholic communities.
 ```bash
 cp .env.example .env            # fill DISCORD_TOKEN / DISCORD_CLIENT_ID (and DISCORD_GUILD_ID for dev)
 npm ci
-docker compose up -d postgres redis
+docker compose up -d postgres
 npm run db:migrate
 # Bible corpus (see docs/data-sources-and-rights.md before using it publicly)
 git clone --depth 1 https://github.com/Dancrf/biblia-db /tmp/biblia-db
@@ -47,7 +47,7 @@ npm run commands:register       # guild-scoped if DISCORD_GUILD_ID is set, globa
 npm run dev                     # or: npm run build && npm start
 ```
 
-Health: `GET http://localhost:8080/health` → `{ ok, discord, database, redis, bibleLoaded }`.
+Health: `GET http://localhost:8080/health` → `{ ok, discord, database, bibleLoaded }` (+ `redis` with `JOB_QUEUE=redis`).
 
 ## 3. Tests
 
@@ -62,13 +62,13 @@ npm run liturgy:smoke -- America/Sao_Paulo                    # live API check (
 
 ## 4. Deploy
 
-**Heroku:** see [`docs/deploy-heroku.md`](docs/deploy-heroku.md) (worker dyno + Postgres and Redis add-ons; the `Procfile` runs migrations on release).
+**Heroku:** see [`docs/deploy-heroku.md`](docs/deploy-heroku.md) (worker dyno + Postgres add-on; Redis is no longer needed; the `Procfile` runs migrations on release).
 
 **Google Cloud:** see [`docs/deploy-google-cloud.md`](docs/deploy-google-cloud.md). It recommends one
 Compute Engine VM running `docker compose`. App Engine and default Cloud Run settings scale to zero,
 which breaks the permanent Discord connection.
 
-Anywhere with Docker: `docker compose --profile bot up -d --build` runs PostgreSQL, Redis and the bot.
+Anywhere with Docker: `docker compose --profile bot up -d --build` runs PostgreSQL and the bot.
 The bot container applies pending migrations on start. Import the Bible once with
 `docker compose --profile bot run --rm -v <biblia.json>:/data/biblia.json:ro bot node dist/scripts/import-bible.js --source /data/biblia.json …`.
 Run **exactly one** bot instance: a second one would answer every message twice.

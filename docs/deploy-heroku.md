@@ -15,33 +15,35 @@ The Node.js buildpack installs dependencies, generates the Prisma client and run
 
 ## 1. Add-ons (Resources tab)
 
-| Add-on                         | Sets config var | Why                                                 |
-| ------------------------------ | --------------- | --------------------------------------------------- |
-| Heroku Postgres                | `DATABASE_URL`  | Moderation records, schedules, settings, Bible text |
-| Heroku Key-Value Store (Redis) | `REDIS_URL`     | Job queue for mute expirations and scheduled posts  |
+| Add-on          | Sets config var | Why                                                 |
+| --------------- | --------------- | --------------------------------------------------- |
+| Heroku Postgres | `DATABASE_URL`  | Moderation records, schedules, settings, Bible text |
 
 CLI equivalent:
 
 ```bash
 heroku config:unset DATABASE_URL -a <app>          # only if you set it by hand earlier
 heroku addons:create heroku-postgresql:essential-0 -a <app>
-heroku addons:create heroku-redis:mini -a <app>
 ```
 
-Heroku's Redis uses a self-signed TLS certificate; the bot detects Heroku (`DYNO`) and accepts it.
-Override with `REDIS_TLS_REJECT_UNAUTHORIZED=true|false` if needed.
+**Redis is no longer needed.** Mute expirations and scheduled posts use in-process timers that are rebuilt
+from Postgres on every start and every 10 minutes. If the app still has the **Heroku Key-Value Store**
+add-on, it is unused and can be deleted to save its cost
+(`heroku addons:destroy heroku-redis -a <app>`). `JOB_QUEUE=redis` brings the BullMQ queue back (only
+useful with several processes; Heroku's Redis uses a self-signed certificate, which the bot accepts on
+Heroku, override with `REDIS_TLS_REJECT_UNAUTHORIZED=true|false`).
 
 ## 2. Config vars (Settings → Config Vars)
 
 Required:
 
-| Key                         | Value                                                   |
-| --------------------------- | ------------------------------------------------------- |
-| `DISCORD_TOKEN`             | Bot token (Developer Portal → Bot)                      |
-| `DISCORD_CLIENT_ID`         | Application ID (Developer Portal → General Information) |
-| `DATABASE_URL`, `REDIS_URL` | Set by the add-ons — do not type them yourself          |
+| Key                 | Value                                                   |
+| ------------------- | ------------------------------------------------------- |
+| `DISCORD_TOKEN`     | Bot token (Developer Portal → Bot)                      |
+| `DISCORD_CLIENT_ID` | Application ID (Developer Portal → General Information) |
+| `DATABASE_URL`      | Set by the Postgres add-on — do not type it yourself    |
 
-Do **not** set `HEALTH_PORT` or a `localhost` `DATABASE_URL`/`REDIS_URL` on Heroku.
+Do **not** set `HEALTH_PORT` or a `localhost` `DATABASE_URL` on Heroku.
 Everything else is optional; defaults are listed in `.env.example`.
 
 ## 3. Dynos (Resources tab)
@@ -94,7 +96,6 @@ Expected: `Edição bíblica carregada` and `Bot conectado`. Common failures:
 | ---------------------------------------------- | -------------------------------------------------------------------------------------------- |
 | `Configuração inválida: - DISCORD_CLIENT_ID …` | Missing/invalid config var (the message names it)                                            |
 | `Can't reach database server at localhost`     | `DATABASE_URL` points to localhost instead of Heroku Postgres                                |
-| `ECONNREFUSED 127.0.0.1:6379`                  | No Redis add-on (`REDIS_URL` missing)                                                        |
 | `Error R10 (Boot timeout)`                     | Running as a `web` dyno — switch to `worker`                                                 |
 | `TokenInvalid` / `Used disallowed intents`     | Wrong token, or Message Content / Server Members intents not enabled in the Developer Portal |
 

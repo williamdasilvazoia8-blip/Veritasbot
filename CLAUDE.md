@@ -1,6 +1,6 @@
 # VeritasBot — project instructions
 
-Portuguese-speaking Roman Catholic Discord bot (TypeScript, discord.js 14, PostgreSQL/Prisma 6, Redis/BullMQ 5, Zod 4, Luxon, Vitest).
+Portuguese-speaking Roman Catholic Discord bot (TypeScript, discord.js 14, PostgreSQL/Prisma 6, in-process job timers (Redis/BullMQ 5 optional via `JOB_QUEUE=redis`), Zod 4, Luxon, Vitest).
 Engineering text in English; everything users see on Discord in Portuguese (pt-BR default).
 
 ## Commands

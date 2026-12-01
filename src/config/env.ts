@@ -16,7 +16,13 @@ export const envSchema = z.object({
     .optional()
     .or(z.literal('').transform(() => undefined)),
   DATABASE_URL: z.string().url(),
-  REDIS_URL: z.string().url().default('redis://localhost:6379'),
+  /** Só usado com JOB_QUEUE=redis. */
+  REDIS_URL: z.string().url().optional(),
+  /**
+   * 'memory' (padrão, sem Redis — mais barato): temporizadores no processo, reconstruídos do
+   * PostgreSQL ao arrancar. 'redis': fila BullMQ (só necessária com mais de um processo).
+   */
+  JOB_QUEUE: z.enum(['memory', 'redis']).default('memory'),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace']).default('info'),
   HEALTH_PORT: z.coerce.number().int().min(0).max(65535).default(8080),
   DEFAULT_LOCALE: z.enum(['pt-BR', 'pt-PT']).default('pt-BR'),

@@ -30,3 +30,11 @@ describe('REFERENCE_TEXTS_GUILD_IDS', () => {
     expect(() => loadEnv({ ...base, REFERENCE_TEXTS_GUILD_IDS: 'abc' })).toThrow(/REFERENCE_TEXTS_GUILD_IDS/);
   });
 });
+
+describe('JOB_QUEUE', () => {
+  it('sem Redis por padrão; redis só quando pedido', () => {
+    expect(loadEnv(base).JOB_QUEUE).toBe('memory');
+    expect(loadEnv(base).REDIS_URL).toBeUndefined();
+    expect(loadEnv({ ...base, JOB_QUEUE: 'redis', REDIS_URL: 'redis://x:6379' }).JOB_QUEUE).toBe('redis');
+  });
+});

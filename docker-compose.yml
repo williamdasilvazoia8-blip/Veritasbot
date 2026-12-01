@@ -16,8 +16,10 @@ services:
       interval: 5s
       retries: 10
 
+  # Opcional: só com JOB_QUEUE=redis (vários processos). O padrão dispensa o Redis.
   redis:
     image: redis:7-alpine
+    profiles: ['redis']
     command: ['redis-server', '--appendonly', 'yes']
     volumes:
       - redisdata:/data
@@ -34,11 +36,8 @@ services:
     env_file: .env
     environment:
       DATABASE_URL: postgresql://postgres:postgres@postgres:5432/veritasbot
-      REDIS_URL: redis://redis:6379
     depends_on:
       postgres:
-        condition: service_healthy
-      redis:
         condition: service_healthy
     restart: unless-stopped
     stop_grace_period: 30s

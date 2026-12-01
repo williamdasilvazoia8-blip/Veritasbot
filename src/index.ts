@@ -1,7 +1,5 @@
 import { Client, Events, GatewayIntentBits, Partials, Status } from 'discord.js';
-import { Redis } from 'ioredis';
 import { loadEnv } from './config/env.js';
-import { redisOptions } from './shared/redis-options.js';
 import { logger } from './shared/logger.js';
 import { createPrisma } from './database/prisma.js';
 import { AuditService } from './modules/audit/audit-service.js';
@@ -14,7 +12,7 @@ import {
   LiturgiaDiariaV2Client,
   LiturgiaDiariaV3Client,
 } from './modules/liturgy/providers/liturgia-diaria/client.js';
-import { BullMqJobScheduler } from './jobs/bullmq-scheduler.js';
+import { createJobRuntime } from './jobs/runtime.js';
 import { MuteService } from './modules/moderation/application/mute-service.js';
 import { DiscordMuteGateway } from './modules/moderation/application/discord-mute-gateway.js';
 import { ModLogService } from './modules/moderation/application/mod-log.js';
@@ -42,8 +40,10 @@ async function main() {
   const prisma = createPrisma();
   await prisma.$connect();
 
-  const connection = new Redis(env.REDIS_URL, redisOptions(env.REDIS_URL));
-  const jobs = new BullMqJobScheduler(connection);
+  // Sem Redis por padrão: temporizadores no processo, reconstruídos do PostgreSQL ao arrancar.
+  const jobRuntime = await createJobRuntime(env.JOB_QUEUE, env.REDIS_URL, logger);
+  const jobs = jobRuntime.scheduler;
+  logger.info({ queue: env.JOB_QUEUE }, 'Fila de trabalhos');
 
   const client = new Client({
     intents: [
@@ -173,7 +173,6 @@ async function main() {
   client.on(Events.ShardDisconnect, (_e, id) => logger.warn({ shard: id }, 'Gateway desconectado'));
   client.on(Events.ShardResume, (id) => logger.info({ shard: id }, 'Gateway retomado'));
 
-  let worker: ReturnType<BullMqJobScheduler['startWorker']> | undefined;
   let reconcileTimer: NodeJS.Timeout | undefined;
   const reconcile = async () => {
     const m = await mutes.reconcile();
@@ -184,15 +183,11 @@ async function main() {
   client.once(Events.ClientReady, async (c) => {
     logger.info({ user: c.user.tag, guilds: c.guilds.cache.size }, 'Bot conectado');
     // O worker só começa depois que o cliente está pronto (precisa dele para enviar).
-    worker = jobs.startWorker(
-      connection,
-      {
-        'mute-release': async ({ actionId }) => void (await mutes.release(actionId)),
-        'schedule-delivery': async ({ scheduleId, occurrenceKey }) =>
-          void (await delivery.deliver(scheduleId, occurrenceKey)),
-      },
-      logger,
-    );
+    jobRuntime.start({
+      'mute-release': async ({ actionId }) => void (await mutes.release(actionId)),
+      'schedule-delivery': async ({ scheduleId, occurrenceKey }) =>
+        void (await delivery.deliver(scheduleId, occurrenceKey)),
+    });
     await reconcile().catch((err) => logger.error({ err }, 'Falha na reconciliação inicial'));
     reconcileTimer = setInterval(
       () => void reconcile().catch((err) => logger.error({ err }, 'Falha na reconciliação')),
@@ -203,10 +198,7 @@ async function main() {
   const health = startHealthServer(env.HEALTH_PORT, async () => ({
     discord: client.ws.status === Status.Ready,
     database: await prisma.$queryRaw`SELECT 1`.then(() => true).catch(() => false),
-    redis: await connection
-      .ping()
-      .then((r) => r === 'PONG')
-      .catch(() => false),
+    ...(jobRuntime.ping ? { redis: await jobRuntime.ping() } : {}),
     bibleLoaded: Boolean(bible.provider.edition),
   }));
 
@@ -217,10 +209,8 @@ async function main() {
     logger.info({ signal }, 'Encerrando com segurança');
     clearInterval(reconcileTimer);
     health.close();
-    await worker?.close().catch(() => undefined);
-    await jobs.close().catch(() => undefined);
+    await jobRuntime.close().catch(() => undefined);
     await client.destroy().catch(() => undefined);
-    await connection.quit().catch(() => undefined);
     await prisma.$disconnect().catch(() => undefined);
     process.exit(0);
   };
